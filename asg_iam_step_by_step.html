@@ -1,0 +1,104 @@
+
+<style>
+.guide { font-family: var(--font-sans); color: var(--color-text-primary); padding: 4px 0 8px; }
+.phase-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+.pb { padding: 5px 13px; font-size: 12px; border: 0.5px solid var(--color-border-secondary); border-radius: 20px; background: var(--color-background-secondary); color: var(--color-text-secondary); cursor: pointer; transition: all .15s; }
+.pb.active { background: #185FA5; border-color: #185FA5; color: #E6F1FB; font-weight: 500; }
+.pb.iam-active { background: #BA7517; border-color: #BA7517; color: #FAEEDA; font-weight: 500; }
+.pb:hover:not(.active):not(.iam-active) { border-color: var(--color-border-primary); color: var(--color-text-primary); }
+.phase-title { font-size: 17px; font-weight: 500; margin: 0 0 3px; }
+.phase-sub { font-size: 13px; color: var(--color-text-secondary); margin: 0 0 16px; }
+.step-card { border: 0.5px solid var(--color-border-tertiary); border-radius: 10px; padding: 13px 16px; margin-bottom: 9px; background: var(--color-background-primary); }
+.sh { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 5px; }
+.sn { min-width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.sn-blue { background: #B5D4F4; color: #0C447C; }
+.sn-amber { background: #FAC775; color: #633806; }
+.st { font-size: 14px; font-weight: 500; }
+.sb { font-size: 13px; color: var(--color-text-secondary); line-height: 1.65; padding-left: 32px; }
+.sb code { font-family: var(--font-mono); background: var(--color-background-secondary); padding: 1px 5px; border-radius: 4px; font-size: 12px; color: var(--color-text-primary); }
+.sb ul { margin: 5px 0; padding-left: 16px; }
+.sb li { margin-bottom: 3px; }
+.warn { background: #FAEEDA; border: 0.5px solid #854F0B; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #633806; margin-top: 8px; }
+.tip { background: #EAF3DE; border: 0.5px solid #3B6D11; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #27500A; margin-top: 8px; }
+.info { background: #E6F1FB; border: 0.5px solid #185FA5; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #0C447C; margin-top: 8px; }
+.nav-row { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.nb { padding: 7px 18px; font-size: 13px; border: 0.5px solid var(--color-border-secondary); border-radius: 8px; background: var(--color-background-secondary); color: var(--color-text-primary); cursor: pointer; }
+.nb.p { background: #185FA5; border-color: #185FA5; color: #E6F1FB; }
+.nb.p.iam { background: #BA7517; border-color: #BA7517; }
+.prog { font-size: 12px; color: var(--color-text-tertiary); }
+.badge { display: inline-block; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px; margin-left: 4px; }
+.b-blue { background: #B5D4F4; color: #0C447C; }
+.b-amber { background: #FAC775; color: #633806; }
+.b-green { background: #C0DD97; color: #27500A; }
+</style>
+<div class="guide">
+<div class="phase-nav" id="pnav"></div>
+<div id="pcontent"></div>
+<div class="nav-row">
+  <button class="nb" id="btnP" onclick="nav(-1)">← Previous</button>
+  <span class="prog" id="prog"></span>
+  <button class="nb p" id="btnN" onclick="nav(1)">Next →</button>
+</div>
+</div>
+<script>
+const phases = [
+  { label: "A — IAM user", color: "amber", title: "IAM — create a dedicated EC2 role", sub: "Never use root or access keys on EC2. Attach a role instead.", steps: [
+    { n:1, t:"Create an IAM policy for EC2", b:`IAM → Policies → Create policy → JSON tab → paste:<br><code>{<br>"Version":"2012-10-17",<br>"Statement":[<br> {"Effect":"Allow","Action":["s3:GetObject","s3:ListBucket"],"Resource":"arn:aws:s3:::myapp-assets-mumbai/*"},<br> {"Effect":"Allow","Action":["cloudwatch:PutMetricData","logs:CreateLogStream","logs:PutLogEvents","logs:DescribeLogStreams","logs:CreateLogGroup"],"Resource":"*"}<br>]<br>}</code><br><br>Name it <code>EC2AppPolicy</code>. Click Create.<div class="tip">This gives EC2 read-only S3 access + CloudWatch logging. Nothing more. Least privilege.</div>` },
+    { n:2, t:"Create an IAM Role for EC2", b:`IAM → Roles → Create role.<ul><li>Trusted entity: <b>AWS service</b></li><li>Use case: <b>EC2</b></li><li>Attach policy: <code>EC2AppPolicy</code></li><li>Role name: <code>EC2AppRole</code></li></ul>Create role.<div class="info">A role is attached to the EC2 instance itself — no access keys, no passwords stored on the server. If someone hacks the server, they can only do what the role allows.</div>` },
+    { n:3, t:"Create a role for Auto Scaling", b:`IAM → Roles → Create role.<ul><li>Trusted entity: AWS service → <b>EC2 Auto Scaling</b></li><li>Attach policy: <code>AmazonEC2FullAccess</code> (or create a custom one with only: <code>ec2:DescribeInstances</code>, <code>ec2:RunInstances</code>, <code>ec2:TerminateInstances</code>)</li><li>Role name: <code>ASGRole</code></li></ul><div class="warn">Do NOT attach AdministratorAccess to the ASG role. It only needs to launch and terminate EC2 — nothing else.</div>` },
+    { n:4, t:"Attach EC2AppRole to your existing instance", b:`EC2 → Instances → select <code>web-mumbai-1</code> → Actions → Security → <b>Modify IAM role</b> → select <code>EC2AppRole</code> → Update.<br><br>Do the same for <code>web-hyderabad-1</code>.<div class="tip">The role takes effect immediately — no reboot needed.</div>` },
+    { n:5, t:"Verify — no access keys on your EC2", b:`SSH into your EC2 and run:<br><code>curl http://169.254.169.254/latest/meta-data/iam/info</code><br><br>You should see your <code>EC2AppRole</code> ARN in the response. This confirms the role is attached and working — no keys needed.<div class="tip">This metadata endpoint is how the AWS SDK on the server gets temporary credentials automatically via the role.</div>` },
+  ]},
+  { label: "B — Launch Template", color: "blue", title: "Launch Template — blueprint for ASG", sub: "ASG uses this to spin up every new EC2 automatically", steps: [
+    { n:1, t:"Create a Launch Template", b:`EC2 → Launch Templates → Create launch template.<ul><li>Name: <code>lt-mumbai-web</code></li><li>AMI: Amazon Linux 2023</li><li>Instance type: <code>t2.micro</code></li><li>Key pair: <code>mumbai-key</code></li><li>Security group: <code>ec2-sg-mumbai</code></li><li>IAM instance profile: <code>EC2AppRole</code></li></ul>Expand <b>Advanced details</b> → User data:<br><code>#!/bin/bash<br>yum update -y<br>yum install -y nginx<br>systemctl start nginx<br>systemctl enable nginx<br>echo "&lt;h1&gt;Hello from Mumbai — Auto Scaled!&lt;/h1&gt;" &gt; /usr/share/nginx/html/index.html</code><br><br>Create launch template.` },
+    { n:2, t:"Why Launch Template and not Launch Configuration?", b:`Launch Templates are the newer, better version.<ul><li>Support versioning — you can update and roll back</li><li>Support T2/T3 unlimited CPU credits</li><li>Support multiple instance types (mix Spot + On-Demand)</li><li>AWS recommends Templates over Configurations for all new setups</li></ul><div class="info">Always use Launch Templates going forward. AWS has deprecated Launch Configurations for new features.</div>` },
+  ]},
+  { label: "C — ASG Mumbai", color: "blue", title: "Auto Scaling Group — Mumbai (primary)", sub: "Automatically adds/removes EC2 based on traffic load", steps: [
+    { n:1, t:"Create the ASG", b:`EC2 → Auto Scaling Groups → Create Auto Scaling group.<ul><li>Name: <code>asg-mumbai-web</code></li><li>Launch template: <code>lt-mumbai-web</code></li></ul>Click Next.` },
+    { n:2, t:"Choose subnets — multi-AZ", b:`VPC: default.<br>Availability Zones: select <b>both AZs</b> (ap-south-1a and ap-south-1b).<br><br>This ensures if one AZ goes down, ASG keeps instances in the other AZ.<div class="tip">Always spread across at least 2 AZs. Single-AZ ASG defeats the purpose.</div>` },
+    { n:3, t:"Attach to your ALB Target Group", b:`Next → Load balancing → <b>Attach to an existing load balancer</b>.<br>Choose from your load balancer target groups → select <code>tg-mumbai-web</code>.<br><br>Health checks → turn on <b>ELB health checks</b> (so ASG replaces instances the ALB marks unhealthy, not just ones that are fully dead).<div class="info">ELB health check is smarter than EC2 health check. It replaces an instance if nginx crashes — even if the EC2 itself is technically running.</div>` },
+    { n:4, t:"Set capacity limits", b:`Group size:<ul><li>Desired: <code>2</code></li><li>Minimum: <code>2</code></li><li>Maximum: <code>6</code></li></ul>This means you always have 2 running, and ASG can scale up to 6 during spikes.` },
+    { n:5, t:"Add scaling policy — Target Tracking", b:`Next → Automatic scaling → Add policy → <b>Target tracking scaling policy</b>.<ul><li>Policy name: <code>cpu-target-60</code></li><li>Metric: <b>Average CPU utilization</b></li><li>Target value: <code>60</code></li><li>Warm-up: <code>300</code> seconds</li></ul>Create Auto Scaling group.<div class="tip">This means: keep average CPU around 60%. If CPU goes above 60%, add instances. If it drops below, remove them. Simple and powerful.</div>` },
+    { n:6, t:"Add CloudWatch alarm notification", b:`After creating ASG → go to <b>CloudWatch → Alarms → Create alarm</b>.<ul><li>Metric: EC2 → By Auto Scaling Group → <code>asg-mumbai-web</code> → CPUUtilization</li><li>Threshold: Greater than 60 for 2 consecutive periods</li><li>Action: notify SNS topic <code>failover-alert</code></li></ul>Now you get an email when ASG starts scaling out.` },
+  ]},
+  { label: "D — ASG Hyderabad", color: "blue", title: "Auto Scaling Group — Hyderabad (standby)", sub: "Mirror setup — lower capacity, ready to scale on failover", steps: [
+    { n:1, t:"Create Launch Template for Hyderabad", b:`Switch to <b>ap-south-2</b>.<br>EC2 → Launch Templates → Create launch template.<ul><li>Name: <code>lt-hyderabad-web</code></li><li>Same settings as Mumbai template</li><li>IAM profile: <code>EC2AppRole</code> (same role name — IAM is global)</li><li>User data message: <code>Hello from Hyderabad — Auto Scaled!</code></li></ul>` },
+    { n:2, t:"Create ASG for Hyderabad", b:`EC2 → Auto Scaling Groups → Create.<ul><li>Name: <code>asg-hyderabad-web</code></li><li>Launch template: <code>lt-hyderabad-web</code></li><li>Both AZs in ap-south-2</li><li>Attach to: <code>tg-hyderabad-web</code></li></ul>Capacity:<ul><li>Desired: <code>1</code> (warm standby — cost efficient)</li><li>Minimum: <code>1</code></li><li>Maximum: <code>6</code></li></ul>Same Target Tracking policy at 60% CPU.<div class="info">Only 1 instance warm in Hyderabad normally. When Route 53 fails over, traffic hits this region and CPU spikes → ASG automatically scales up to handle the full load.</div>` },
+  ]},
+  { label: "E — Verify & test", color: "blue", title: "Verify the full setup end to end", sub: "Confirm ASG, IAM role, and failover all work together", steps: [
+    { n:1, t:"Check ASG instances are registered in Target Group", b:`EC2 → Target Groups → <code>tg-mumbai-web</code> → Targets tab.<br>You should see 2 instances registered and <b>Healthy</b> — launched by ASG, not manually.<div class="warn">If you still have the old manually-launched <code>web-mumbai-1</code>, terminate it. Let ASG manage all instances from now on.</div>` },
+    { n:2, t:"Test auto-scaling — simulate CPU spike", b:`SSH into one of the ASG EC2 instances and run:<br><code>sudo yum install -y stress<br>stress --cpu 4 --timeout 300</code><br><br>This pegs CPU at 100% for 5 minutes. Go to EC2 → Auto Scaling Groups → <code>asg-mumbai-web</code> → Activity tab — you'll see a new instance launching within 3–5 minutes.` },
+    { n:3, t:"Verify IAM role is working on ASG instances", b:`On any ASG-launched EC2, run:<br><code>aws s3 ls s3://myapp-assets-mumbai --region ap-south-1</code><br><br>It should list your bucket contents without any access keys configured — pure role-based auth.<div class="tip">If this command works without configured credentials, your IAM role is correctly attached and working.</div>` },
+    { n:4, t:"Full DR + ASG test", b:`1. Stop ALL instances in Mumbai (ASG will try to relaunch them — that's fine, we're testing Route 53 failover speed)<br>2. Watch Route 53 health check flip to Unhealthy<br>3. Traffic hits Hyderabad ASG (1 instance)<br>4. CPU spikes in Hyderabad → ASG scales out to 2-3 instances automatically<br>5. Go to EC2 → Auto Scaling Groups → <code>asg-hyderabad-web</code> → Activity → watch new instances launch<div class="info">This is the full proof: not just DNS failover, but automatic capacity scaling in the failover region too.</div>` },
+  ]},
+];
+
+let cur = 0;
+function isIAM(i) { return phases[i].color === 'amber'; }
+
+function render() {
+  document.getElementById('pnav').innerHTML = phases.map((p,i) =>
+    `<button class="pb ${i===cur?(isIAM(i)?'iam-active':'active'):''}" onclick="goTo(${i})">${p.label}</button>`
+  ).join('');
+  const p = phases[cur];
+  const nc = isIAM(cur) ? 'sn-amber' : 'sn-blue';
+  document.getElementById('pcontent').innerHTML = `
+    <div style="margin-bottom:14px;">
+      <div class="phase-title">${p.title} <span class="badge ${isIAM(cur)?'b-amber':'b-blue'}">${isIAM(cur)?'IAM / Security':'ASG / Scaling'}</span></div>
+      <div class="phase-sub">${p.sub}</div>
+    </div>
+    ${p.steps.map(s=>`
+      <div class="step-card">
+        <div class="sh"><div class="sn ${nc}">${s.n}</div><div class="st">${s.t}</div></div>
+        <div class="sb">${s.b}</div>
+      </div>`).join('')}`;
+  document.getElementById('prog').textContent = `Phase ${cur+1} of ${phases.length}`;
+  document.getElementById('btnP').style.visibility = cur===0?'hidden':'visible';
+  const nb = document.getElementById('btnN');
+  nb.textContent = cur===phases.length-1?'Done ✓':'Next →';
+  nb.className = `nb p${isIAM(cur)?' iam':''}`;
+}
+function nav(d) { const n=cur+d; if(n>=0&&n<phases.length){cur=n;render();} }
+function goTo(i) { cur=i; render(); }
+render();
+</script>
